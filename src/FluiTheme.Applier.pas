@@ -216,11 +216,57 @@ begin
   // Mapeamento dedicado para os 17 componentes oficiais do ecossistema FLUI
   if SameText(LCls, 'TFluiButton') then
   begin
-    TrySetColorProp(AComp, 'ButtonColor', APalette.Primary);
-    TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
-    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
     TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
-    TrySetColorProp(AComp, 'HoverColor', APalette.PrimaryHover);
+    if GetPropInfo(AComp, 'Variant') <> nil then
+    begin
+      if SameText(GetEnumProp(AComp, 'Variant'), 'bvDefault') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', APalette.Primary);
+        TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
+        TrySetColorProp(AComp, 'HoverColor', APalette.PrimaryHover);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvSecondary') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', APalette.Secondary);
+        TrySetColorProp(AComp, 'TextColor', APalette.SecondaryText);
+        TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceMuted);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvOutline') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', clNone);
+        TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
+        TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+        TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceMuted);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvGhost') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', clNone);
+        TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
+        TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceMuted);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvDestructive') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', APalette.Danger);
+        TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvLink') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', clNone);
+        TrySetColorProp(AComp, 'TextColor', APalette.Primary);
+      end
+      else if SameText(GetEnumProp(AComp, 'Variant'), 'bvSoft') then
+      begin
+        TrySetColorProp(AComp, 'ButtonColor', APalette.SurfaceElevated);
+        TrySetColorProp(AComp, 'TextColor', APalette.Primary);
+      end;
+    end
+    else
+    begin
+      TrySetColorProp(AComp, 'ButtonColor', APalette.Primary);
+      TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
+      TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+      TrySetColorProp(AComp, 'HoverColor', APalette.PrimaryHover);
+    end;
   end
   else if SameText(LCls, 'TFluiEdit4D') then
   begin
@@ -232,7 +278,7 @@ begin
     TrySetColorProp(AComp, 'ErrorColor', APalette.Danger);
     TrySetColorProp(AComp, 'SuccessColor', APalette.Success);
     TrySetColorProp(AComp, 'WarningColor', APalette.Warning);
-    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'Color', LParentSurf);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'LabelFont', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'HelperTextFont', APalette.TextSecondary);
@@ -256,6 +302,9 @@ begin
     TrySetColorProp(AComp, 'TrackBorderColorOn', APalette.Primary);
     TrySetColorProp(AComp, 'ThumbColorOn', APalette.PrimaryText);
     TrySetColorProp(AComp, 'ThumbColorOff', APalette.Surface);
+    TrySetColorProp(AComp, 'OutlineThumbColorOff', APalette.TextSecondary);
+    TrySetColorProp(AComp, 'IconColorOn', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'IconColorOff', APalette.TextSecondary);
     TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'DescriptionFont', APalette.TextSecondary);
@@ -291,30 +340,61 @@ begin
   else if SameText(LCls, 'TFluiRadioButton') or SameText(LCls, 'TFluiRadioGroup') then
   begin
     TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
     TrySetColorProp(AComp, 'BorderColor', APalette.BorderHover);
-    TrySetColorProp(AComp, 'CheckedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'HoverBorderColor', APalette.Primary);
+    TrySetColorProp(AComp, 'DotColor', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'CardColor', APalette.Surface);
+    TrySetColorProp(AComp, 'CardHoverColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'CardSelectedColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'CardBorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'CardSelectedBorderColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FrameColor', APalette.Border);
     TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'CaptionFont', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'DescriptionFont', APalette.TextSecondary);
   end
   else if SameText(LCls, 'TFluiDatePicker') then
   begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
     TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
     TrySetColorProp(AComp, 'BorderColor', APalette.Border);
     TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'PlaceholderColor', APalette.TextMuted);
+    TrySetColorProp(AComp, 'IconColor', APalette.TextSecondary);
     TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
+    TrySetColorProp(AComp, 'AccentTextColor', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'RangeFillColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'TodayRingColor', APalette.Primary);
+    TrySetColorProp(AComp, 'HoverDayColor', APalette.SurfaceMuted);
     TrySetColorProp(AComp, 'PopupBackgroundColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'PopupBorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'HeaderTextColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'WeekdayTextColor', APalette.TextSecondary);
+    TrySetColorProp(AComp, 'OutsideMonthTextColor', APalette.TextMuted);
+    TrySetColorProp(AComp, 'DisabledDayTextColor', APalette.TextMuted);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'LabelFont', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'HelperTextFont', APalette.TextSecondary);
   end
   else if SameText(LCls, 'TFluiDBGrid') then
   begin
     TrySetColorProp(AComp, 'Color', APalette.Surface);
-    TrySetColorProp(AComp, 'FixedColor', APalette.SurfaceMuted);
-    TrySetColorProp(AComp, 'AlternateRowColor', APalette.Background);
-    TrySetColorProp(AComp, 'GridLineColor', APalette.Border);
-    TrySetColorProp(AComp, 'SelectionColor', APalette.Primary);
     TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'HeaderColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'HeaderHoverColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'HeaderBottomBorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'GridLineColor', APalette.Border);
+    TrySetColorProp(AComp, 'OddRowColor', APalette.Surface);
+    TrySetColorProp(AComp, 'EvenRowColor', APalette.Background);
+    TrySetColorProp(AComp, 'HoverRowColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'SelectedRowColor', APalette.Primary);
+    TrySetColorProp(AComp, 'SelectedFontColor', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'ActiveBarColor', APalette.Primary);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'HeaderFont', APalette.TextSecondary);
   end
   else if SameText(LCls, 'TFluiPageControl') then
   begin
@@ -322,7 +402,10 @@ begin
     TrySetColorProp(AComp, 'ContentColor', APalette.Surface);
     TrySetColorProp(AComp, 'IndicatorColor', APalette.Primary);
     TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'DividerColor', APalette.Border);
+    TrySetColorProp(AComp, 'TrackColor', APalette.SurfaceMuted);
     TrySetColorProp(AComp, 'ActiveTabColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'HoverTabColor', APalette.SurfaceMuted);
     TrySetColorProp(AComp, 'TabTextColor', APalette.TextSecondary);
     TrySetColorProp(AComp, 'ActiveTabTextColor', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
@@ -331,11 +414,11 @@ begin
   begin
     TrySetColorProp(AComp, 'Color', APalette.Surface);
     TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
-    TrySetColorProp(AComp, 'SurfaceColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'SidebarColor', APalette.Background);
     TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'GridLineColor', APalette.Border);
     TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
-    TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
-    TrySetColorProp(AComp, 'MutedTextColor', APalette.TextMuted);
+    TrySetColorProp(AComp, 'TodayColor', APalette.Primary);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
   end
   else if SameText(LCls, 'TFluiProgressBar') then
@@ -348,6 +431,7 @@ begin
     TrySetColorProp(AComp, 'ColorSuccess', APalette.Success);
     TrySetColorProp(AComp, 'ColorWarning', APalette.Warning);
     TrySetColorProp(AComp, 'ColorDanger', APalette.Danger);
+    TrySetColorProp(AComp, 'UptimeNoDataColor', APalette.SurfaceMuted);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
     TrySetSubFontColor(AComp, 'SubtitleFont', APalette.TextSecondary);
     TrySetSubFontColor(AComp, 'ValueFont', APalette.TextPrimary);
@@ -397,6 +481,7 @@ begin
     TrySetColorProp(AComp, 'SuccessColor', APalette.Success);
     TrySetColorProp(AComp, 'WarningColor', APalette.Warning);
     TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'SeparatorColor', APalette.TextSecondary);
     TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
   end
   else if SameText(LCls, 'TFluiToast') then
