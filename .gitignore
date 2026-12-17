@@ -1,0 +1,37 @@
+# Delphi compiled binaries & intermediates
+*.dcu
+*.bpl
+*.dcp
+*.exe
+*.dll
+*.ocx
+*.obj
+*.o
+*.map
+*.rsm
+*.drc
+*.tds
+*.dsk
+*.stat
+*.tvsconfig
+
+# Delphi IDE local & cache files
+*.local
+*.identcache
+*.err
+*.~*
+
+# Delphi history & recovery folders
+__history/
+__recovery/
+
+# Build output directories
+build/
+Win32/
+Win64/
+demo/Win32/
+demo/Win64/
+*.cfg
+
+# Workspace role metadata
+.maestri/
