@@ -1,0 +1,580 @@
+﻿unit FluiTheme.Applier;
+
+interface
+
+uses
+  Winapi.Windows,
+  Winapi.Messages,
+  System.SysUtils,
+  System.Classes,
+  System.TypInfo,
+  System.Rtti,
+  System.UITypes,
+  Vcl.Graphics,
+  Vcl.Controls,
+  Vcl.Forms,
+  Vcl.StdCtrls,
+  Vcl.ExtCtrls,
+  FluiTheme.Types;
+
+type
+  TFluiThemeApplyOptions = record
+    ApplyRounding: Boolean;
+    RoundingValue: Integer;
+    ApplyFont: Boolean;
+    FontName: string;
+    ThemeForm: Boolean;
+    ThemeWindowTitleBar: Boolean;
+    ThemeStandardControls: Boolean;
+    IsDark: Boolean;
+  end;
+
+  TFluiThemeApplier = class
+  private
+    class function TrySetColorProp(AObj: TObject; const APropName: string;
+      AColor: TColor): Boolean;
+    class function TrySetIntProp(AObj: TObject; const APropName: string;
+      AValue: Integer): Boolean;
+    class function TrySetSubFontColor(AObj: TObject; const AFontPropName: string;
+      AColor: TColor): Boolean;
+    class function TrySetSubFontName(AObj: TObject; const AFontPropName: string;
+      const AFontName: string): Boolean;
+    class function ApplyFluiComponentRTTI(AComp: TComponent;
+      APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions): Boolean;
+    class procedure ApplyStandardControlTheme(AComp: TComponent;
+      APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions);
+    class procedure ApplyComponentInternal(AThemeObj: TObject;
+      APalette: TFluiThemePalette; AComp: TComponent;
+      const AOptions: TFluiThemeApplyOptions; AVisited: TList);
+  public
+    class procedure ApplyDarkTitleBar(AForm: TCustomForm; ADark: Boolean);
+    class procedure ApplyToComponentTree(AThemeObj: TObject;
+      APalette: TFluiThemePalette; ARoot: TComponent;
+      const AOptions: TFluiThemeApplyOptions);
+  end;
+
+implementation
+
+type
+  TDwmSetWindowAttributeFunc = function(hwnd: HWND; dwAttribute: DWORD;
+    pvAttribute: Pointer; cbAttribute: DWORD): HRESULT; stdcall;
+
+const
+  DWMWA_USE_IMMERSIVE_DARK_MODE_20 = 20;
+  DWMWA_USE_IMMERSIVE_DARK_MODE_19 = 19;
+
+{ TFluiThemeApplier }
+
+class procedure TFluiThemeApplier.ApplyDarkTitleBar(AForm: TCustomForm; ADark: Boolean);
+var
+  LHMod: HMODULE;
+  LLoadedHere: Boolean;
+  LFunc: TDwmSetWindowAttributeFunc;
+  LDarkVal: BOOL;
+  LHR: HRESULT;
+begin
+  if (AForm = nil) or (not AForm.HandleAllocated) then
+    Exit;
+
+  LLoadedHere := False;
+  LHMod := GetModuleHandle('dwmapi.dll');
+  if LHMod = 0 then
+  begin
+    LHMod := LoadLibrary('dwmapi.dll');
+    LLoadedHere := (LHMod <> 0);
+  end;
+
+  if LHMod = 0 then
+    Exit;
+
+  try
+    @LFunc := GetProcAddress(LHMod, 'DwmSetWindowAttribute');
+    if Assigned(LFunc) then
+    begin
+      if ADark then
+        LDarkVal := True
+      else
+        LDarkVal := False;
+
+      LHR := LFunc(AForm.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_20, @LDarkVal, SizeOf(LDarkVal));
+      if Failed(LHR) then
+        LFunc(AForm.Handle, DWMWA_USE_IMMERSIVE_DARK_MODE_19, @LDarkVal, SizeOf(LDarkVal));
+
+      // Força repintura da área não-cliente em Windows 10/11
+      SetWindowPos(AForm.Handle, 0, 0, 0, 0, 0,
+        SWP_NOMOVE or SWP_NOSIZE or SWP_NOZORDER or SWP_NOACTIVATE or SWP_FRAMECHANGED);
+    end;
+  finally
+    if LLoadedHere then
+      FreeLibrary(LHMod);
+  end;
+end;
+
+class function TFluiThemeApplier.TrySetColorProp(AObj: TObject;
+  const APropName: string; AColor: TColor): Boolean;
+var
+  LPropInfo: PPropInfo;
+begin
+  Result := False;
+  if AObj = nil then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, APropName);
+  if (LPropInfo <> nil) and (LPropInfo^.SetProc <> nil) and
+     (LPropInfo^.PropType^.Kind = tkInteger) then
+  begin
+    SetOrdProp(AObj, LPropInfo, Integer(AColor));
+    Result := True;
+  end;
+end;
+
+class function TFluiThemeApplier.TrySetIntProp(AObj: TObject;
+  const APropName: string; AValue: Integer): Boolean;
+var
+  LPropInfo: PPropInfo;
+begin
+  Result := False;
+  if AObj = nil then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, APropName);
+  if (LPropInfo <> nil) and (LPropInfo^.SetProc <> nil) and
+     (LPropInfo^.PropType^.Kind = tkInteger) then
+  begin
+    SetOrdProp(AObj, LPropInfo, AValue);
+    Result := True;
+  end;
+end;
+
+class function TFluiThemeApplier.TrySetSubFontColor(AObj: TObject;
+  const AFontPropName: string; AColor: TColor): Boolean;
+var
+  LPropInfo: PPropInfo;
+  LSubObj: TObject;
+begin
+  Result := False;
+  if AObj = nil then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, AFontPropName);
+  if (LPropInfo <> nil) and (LPropInfo^.PropType^.Kind = tkClass) then
+  begin
+    LSubObj := GetObjectProp(AObj, LPropInfo);
+    if LSubObj is TFont then
+    begin
+      TFont(LSubObj).Color := AColor;
+      Result := True;
+    end;
+  end;
+end;
+
+class function TFluiThemeApplier.TrySetSubFontName(AObj: TObject;
+  const AFontPropName, AFontName: string): Boolean;
+var
+  LPropInfo: PPropInfo;
+  LSubObj: TObject;
+begin
+  Result := False;
+  if (AObj = nil) or (AFontName = '') then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, AFontPropName);
+  if (LPropInfo <> nil) and (LPropInfo^.PropType^.Kind = tkClass) then
+  begin
+    LSubObj := GetObjectProp(AObj, LPropInfo);
+    if LSubObj is TFont then
+    begin
+      TFont(LSubObj).Name := AFontName;
+      Result := True;
+    end;
+  end;
+end;
+
+class function TFluiThemeApplier.ApplyFluiComponentRTTI(AComp: TComponent;
+  APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions): Boolean;
+var
+  LCls: string;
+  LRttiCtx: TRttiContext;
+  LRttiType: TRttiType;
+  LParentSurf: TColor;
+begin
+  Result := False;
+  if (AComp = nil) or (APalette = nil) then
+    Exit;
+
+  LCls := AComp.ClassName;
+  if not LCls.StartsWith('TFlui', True) then
+    Exit;
+  if SameText(LCls, 'TFluiTheme') then
+    Exit;
+
+  Result := True;
+  LParentSurf := APalette.Surface;
+  if (AComp is TControl) and (TControl(AComp).Parent is TCustomForm) then
+    LParentSurf := APalette.Background;
+
+  // Mapeamento dedicado para os 17 componentes oficiais do ecossistema FLUI
+  if SameText(LCls, 'TFluiButton') then
+  begin
+    TrySetColorProp(AComp, 'ButtonColor', APalette.Primary);
+    TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+    TrySetColorProp(AComp, 'HoverColor', APalette.PrimaryHover);
+  end
+  else if SameText(LCls, 'TFluiEdit4D') then
+  begin
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'DisabledColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'HoverBorderColor', APalette.BorderHover);
+    TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'ErrorColor', APalette.Danger);
+    TrySetColorProp(AComp, 'SuccessColor', APalette.Success);
+    TrySetColorProp(AComp, 'WarningColor', APalette.Warning);
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'LabelFont', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'HelperTextFont', APalette.TextSecondary);
+  end
+  else if SameText(LCls, 'TFluiPanel') then
+  begin
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'HoverBorderColor', APalette.BorderHover);
+    TrySetColorProp(AComp, 'DropShadowColor', APalette.ShadowColor);
+    TrySetColorProp(AComp, 'AccentBarColor', APalette.Primary);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiSwitch') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'TrackColorOff', APalette.Border);
+    TrySetColorProp(AComp, 'TrackColorOn', APalette.Primary);
+    TrySetColorProp(AComp, 'TrackBorderColorOff', APalette.BorderHover);
+    TrySetColorProp(AComp, 'TrackBorderColorOn', APalette.Primary);
+    TrySetColorProp(AComp, 'ThumbColorOn', APalette.PrimaryText);
+    TrySetColorProp(AComp, 'ThumbColorOff', APalette.Surface);
+    TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'DescriptionFont', APalette.TextSecondary);
+  end
+  else if SameText(LCls, 'TFluiComboBox4D') then
+  begin
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'DisabledColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'HoverBorderColor', APalette.BorderHover);
+    TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'HoverColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'PopupBackgroundColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'PopupBorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'PopupItemHoverColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'PopupSearchColor', APalette.Surface);
+    TrySetColorProp(AComp, 'ChipColor', APalette.Secondary);
+    TrySetColorProp(AComp, 'ChipTextColor', APalette.SecondaryText);
+    TrySetColorProp(AComp, 'ChipBorderColor', APalette.Border);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiCheckBox4D') then
+  begin
+    TrySetColorProp(AComp, 'ColorStart', APalette.Surface);
+    TrySetColorProp(AComp, 'ColorEnd', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.BorderHover);
+    TrySetColorProp(AComp, 'CheckedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'ColorCheckedStart', APalette.Primary);
+    TrySetColorProp(AComp, 'ColorCheckedEnd', APalette.PrimaryHover);
+    TrySetColorProp(AComp, 'CheckmarkColor', APalette.PrimaryText);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiRadioButton') or SameText(LCls, 'TFluiRadioGroup') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'BorderColor', APalette.BorderHover);
+    TrySetColorProp(AComp, 'CheckedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'DescriptionFont', APalette.TextSecondary);
+  end
+  else if SameText(LCls, 'TFluiDatePicker') then
+  begin
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
+    TrySetColorProp(AComp, 'PopupBackgroundColor', APalette.SurfaceElevated);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiDBGrid') then
+  begin
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'FixedColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'AlternateRowColor', APalette.Background);
+    TrySetColorProp(AComp, 'GridLineColor', APalette.Border);
+    TrySetColorProp(AComp, 'SelectionColor', APalette.Primary);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiPageControl') then
+  begin
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'ContentColor', APalette.Surface);
+    TrySetColorProp(AComp, 'IndicatorColor', APalette.Primary);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'ActiveTabColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'TabTextColor', APalette.TextSecondary);
+    TrySetColorProp(AComp, 'ActiveTabTextColor', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiCalendar') then
+  begin
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'SurfaceColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
+    TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'MutedTextColor', APalette.TextMuted);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiProgressBar') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'TrackColor', APalette.SurfaceMuted);
+    TrySetColorProp(AComp, 'FillColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FillColorEnd', APalette.PrimaryHover);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'ColorSuccess', APalette.Success);
+    TrySetColorProp(AComp, 'ColorWarning', APalette.Warning);
+    TrySetColorProp(AComp, 'ColorDanger', APalette.Danger);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'SubtitleFont', APalette.TextSecondary);
+    TrySetSubFontColor(AComp, 'ValueFont', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiScrollBox') then
+  begin
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'Color', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'ScrollBarTrackColor', APalette.ScrollTrack);
+    TrySetColorProp(AComp, 'ScrollBarThumbColor', APalette.ScrollThumb);
+    TrySetColorProp(AComp, 'ScrollBarThumbHoverColor', APalette.ScrollThumbHover);
+    TrySetColorProp(AComp, 'ScrollBarThumbActiveColor', APalette.ScrollThumbActive);
+  end
+  else if SameText(LCls, 'TFluiSlider') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'TrackColor', APalette.Border);
+    TrySetColorProp(AComp, 'FillColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FillColorEnd', APalette.PrimaryHover);
+    TrySetColorProp(AComp, 'ThumbColor', APalette.Surface);
+    TrySetColorProp(AComp, 'ThumbBorderColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'LabelFont', APalette.TextSecondary);
+  end
+  else if SameText(LCls, 'TFluiStepper') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'ActiveColor', APalette.Primary);
+    TrySetColorProp(AComp, 'CompletedColor', APalette.Success);
+    TrySetColorProp(AComp, 'PendingColor', APalette.Border);
+    TrySetColorProp(AComp, 'ErrorColor', APalette.Danger);
+    TrySetColorProp(AComp, 'ConnectorColor', APalette.Border);
+    TrySetColorProp(AComp, 'TitleColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'DescriptionColor', APalette.TextSecondary);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiInputOTP') then
+  begin
+    TrySetColorProp(AComp, 'Color', LParentSurf);
+    TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+    TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+    TrySetColorProp(AComp, 'ErrorColor', APalette.Danger);
+    TrySetColorProp(AComp, 'SuccessColor', APalette.Success);
+    TrySetColorProp(AComp, 'WarningColor', APalette.Warning);
+    TrySetColorProp(AComp, 'TextColor', APalette.TextPrimary);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiToast') then
+  begin
+    TrySetColorProp(AComp, 'DefaultBackgroundColor', APalette.SurfaceElevated);
+    TrySetColorProp(AComp, 'DefaultBorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'DefaultTitleColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'DefaultMessageColor', APalette.TextSecondary);
+  end
+  else
+  begin
+    // Fallback RTTI inteligente para futuros componentes TFlui*
+    LRttiCtx := TRttiContext.Create;
+    try
+      LRttiType := LRttiCtx.GetType(AComp.ClassType);
+      if LRttiType <> nil then
+      begin
+        TrySetColorProp(AComp, 'BackgroundColor', APalette.Surface);
+        TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+        TrySetColorProp(AComp, 'FocusedColor', APalette.Primary);
+        TrySetColorProp(AComp, 'FocusRingColor', APalette.FocusRing);
+        TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
+        TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+      end;
+    finally
+      LRttiCtx.Free;
+    end;
+  end;
+
+  if AOptions.ApplyRounding then
+  begin
+    if not TrySetIntProp(AComp, 'Rounding', AOptions.RoundingValue) then
+      if not TrySetIntProp(AComp, 'BorderRadius', AOptions.RoundingValue) then
+        TrySetIntProp(AComp, 'CornerRadius', AOptions.RoundingValue);
+  end;
+
+  if AOptions.ApplyFont and (AOptions.FontName <> '') then
+  begin
+    TrySetSubFontName(AComp, 'Font', AOptions.FontName);
+    TrySetSubFontName(AComp, 'LabelFont', AOptions.FontName);
+    TrySetSubFontName(AComp, 'DescriptionFont', AOptions.FontName);
+    TrySetSubFontName(AComp, 'SubtitleFont', AOptions.FontName);
+    TrySetSubFontName(AComp, 'HelperTextFont', AOptions.FontName);
+    TrySetSubFontName(AComp, 'ValueFont', AOptions.FontName);
+  end;
+end;
+
+class procedure TFluiThemeApplier.ApplyStandardControlTheme(AComp: TComponent;
+  APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions);
+begin
+  if (AComp = nil) or (APalette = nil) then
+    Exit;
+
+  if AComp is TCustomPanel then
+  begin
+    TPanel(AComp).ParentBackground := False;
+    TPanel(AComp).Color := APalette.Surface;
+    TPanel(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TScrollBox then
+  begin
+    TScrollBox(AComp).ParentColor := False;
+    TScrollBox(AComp).Color := APalette.Background;
+    TScrollBox(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TCustomGroupBox then
+  begin
+    TGroupBox(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TCustomLabel then
+  begin
+    TLabel(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TCustomEdit then
+  begin
+    TEdit(AComp).Color := APalette.Surface;
+    TEdit(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TCustomComboBox then
+  begin
+    TComboBox(AComp).Color := APalette.Surface;
+    TComboBox(AComp).Font.Color := APalette.TextPrimary;
+  end
+  else if AComp is TCustomCheckBox then
+  begin
+    TCheckBox(AComp).Font.Color := APalette.TextPrimary;
+  end;
+
+  if AOptions.ApplyFont and (AOptions.FontName <> '') then
+    TrySetSubFontName(AComp, 'Font', AOptions.FontName);
+end;
+
+class procedure TFluiThemeApplier.ApplyComponentInternal(AThemeObj: TObject;
+  APalette: TFluiThemePalette; AComp: TComponent;
+  const AOptions: TFluiThemeApplyOptions; AVisited: TList);
+var
+  LAware: IFluiThemeAware;
+  I: Integer;
+  LWinCtrl: TWinControl;
+  LForm: TCustomForm;
+  LHandledByFlui: Boolean;
+begin
+  if (AComp = nil) or (AVisited.IndexOf(AComp) >= 0) then
+    Exit;
+  AVisited.Add(AComp);
+
+  // Passo A: Interface IFluiThemeAware tem prioridade máxima
+  if Supports(AComp, IFluiThemeAware, LAware) then
+  begin
+    LAware.ApplyFluiTheme(AThemeObj);
+  end
+  else
+  begin
+    // Passo C (Form host)
+    if AComp is TCustomForm then
+    begin
+      LForm := TCustomForm(AComp);
+      if AOptions.ThemeForm then
+      begin
+        LForm.Color := APalette.Background;
+        LForm.Font.Color := APalette.TextPrimary;
+        if AOptions.ApplyFont and (AOptions.FontName <> '') then
+          LForm.Font.Name := AOptions.FontName;
+      end;
+      if AOptions.ThemeWindowTitleBar then
+        ApplyDarkTitleBar(LForm, AOptions.IsDark);
+    end
+    else
+    begin
+      // Passo B: Mapeador RTTI inteligente para componentes TFlui*
+      LHandledByFlui := ApplyFluiComponentRTTI(AComp, APalette, AOptions);
+
+      // Passo C (Controles VCL padrão, se habilitado)
+      if (not LHandledByFlui) and AOptions.ThemeStandardControls then
+        ApplyStandardControlTheme(AComp, APalette, AOptions);
+    end;
+  end;
+
+  // Recursão sobre Controls[] (hierarquia visual)
+  if AComp is TWinControl then
+  begin
+    LWinCtrl := TWinControl(AComp);
+    for I := 0 to LWinCtrl.ControlCount - 1 do
+      ApplyComponentInternal(AThemeObj, APalette, LWinCtrl.Controls[I], AOptions, AVisited);
+  end;
+
+  // Recursão sobre Components[] (componentes não-visuais como TFluiToast ou controles owned)
+  for I := 0 to AComp.ComponentCount - 1 do
+    ApplyComponentInternal(AThemeObj, APalette, AComp.Components[I], AOptions, AVisited);
+
+  // Passo D: Broadcast WM_FLUI_THEME_CHANGED + repintura
+  if AComp is TWinControl then
+  begin
+    LWinCtrl := TWinControl(AComp);
+    if LWinCtrl.HandleAllocated then
+      SendMessage(LWinCtrl.Handle, WM_FLUI_THEME_CHANGED,
+        WPARAM(Ord(AOptions.IsDark)), LPARAM(AThemeObj));
+    LWinCtrl.Invalidate;
+  end
+  else if AComp is TControl then
+    TControl(AComp).Invalidate;
+end;
+
+class procedure TFluiThemeApplier.ApplyToComponentTree(AThemeObj: TObject;
+  APalette: TFluiThemePalette; ARoot: TComponent;
+  const AOptions: TFluiThemeApplyOptions);
+var
+  LVisited: TList;
+begin
+  if (ARoot = nil) or (APalette = nil) then
+    Exit;
+
+  LVisited := TList.Create;
+  try
+    ApplyComponentInternal(AThemeObj, APalette, ARoot, AOptions, LVisited);
+  finally
+    LVisited.Free;
+  end;
+end;
+
+end.
