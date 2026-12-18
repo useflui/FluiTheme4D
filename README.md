@@ -5,7 +5,7 @@
 <h1 align="center">FluiTheme4D</h1>
 
 <p align="center">
-  <strong>Motor mestre de temas (Light, Dark e Custom) para todo o ecossistema FLUI Delphi VCL — com 8 presets Shadcn, 24 tokens de paleta, mapeamento RTTI inteligente para todos os 17 componentes FLUI, barra de título escura nativa Windows 10/11 (DWM), broadcast <code>WM_FLUI_THEME_CHANGED</code> e serialização JSON.</strong>
+  <strong>Motor mestre de temas (Light, Dark e Custom) para todo o ecossistema FLUI Delphi VCL — com 8 presets Shadcn, 24 tokens de paleta, mapeamento RTTI inteligente para todos os 18 componentes FLUI, barra de título escura nativa Windows 10/11 (DWM), broadcast <code>WM_FLUI_THEME_CHANGED</code> e serialização JSON.</strong>
 </p>
 
 <p align="center">
@@ -33,7 +33,7 @@ O **FluiTheme4D** foi projetado com arquitetura limpa em **4 units independentes
 - 📦 **`src\FluiTheme.Types.pas`:** Enumeradores (`TFluiThemeMode`, `TFluiThemePreset`, `TFluiThemeScope`, `TFluiThemeRounding`), constante de mensagem `WM_FLUI_THEME_CHANGED = WM_USER + 750`, interface `IFluiThemeAware`, paleta completa `TFluiThemePalette` com **24 tokens BGR (`$00BBGGRR`)** inspirados no Shadcn Light & Dark, e utilitários de conversão Hex/Luminância/Blend.
 - 🧠 **`src\FluiTheme.Applier.pas`:** Motor recursivo de aplicação de tema em 4 estágios:
   1. **Prioridade `IFluiThemeAware`:** Se o controle implementar a interface, chama diretamente `ApplyFluiTheme(ATheme)`.
-  2. **Mapeador RTTI Inteligente (17 Componentes FLUI):** Via `System.TypInfo` e `System.Rtti` (sem depender diretamente das units dos componentes!), tematiza automaticamente todos os 17 componentes do ecossistema FLUI e propaga `Rounding` e `FontName`.
+  2. **Mapeador RTTI Inteligente (18 Componentes FLUI):** Via `System.TypInfo` e `System.Rtti` (sem depender diretamente das units dos componentes!), tematiza automaticamente todos os 18 componentes do ecossistema FLUI e propaga `Rounding` e `FontName`.
   3. **Formulário, DWM & VCL Padrão:** Tematiza `TCustomForm`, ativa **Dark Title Bar** no Windows 10/11 via carregamento dinâmico de `DwmSetWindowAttribute` (`dwmapi.dll`, atributo 20 com fallback 19) e opcionalmente controles VCL padrão (`ThemeStandardControls`).
   4. **Broadcast `WM_FLUI_THEME_CHANGED`:** Notifica todos os `TWinControl` filhos via `SendMessage` para atualização imediata de componentes personalizados.
 - 🌐 **`src\FluiTheme.Manager.pas`:** Singleton global `TFluiThemeManager` com referência ao tema ativo, lista de assinantes (`Subscribe`/`Unsubscribe`), `ApplyGlobalTheme` e `NotifyAll`.
@@ -41,7 +41,7 @@ O **FluiTheme4D** foi projetado com arquitetura limpa em **4 units independentes
 
 ---
 
-## 🧩 17 Componentes FLUI Tematizados Automaticamente
+## 🧩 18 Componentes FLUI Tematizados Automaticamente
 
 Sem adicionar uma única unit extra ao seu `uses`, o `TFluiTheme` detecta e aplica os tokens da paleta em toda a família FLUI:
 
@@ -64,6 +64,7 @@ Sem adicionar uma única unit extra ao seu `uses`, o `TFluiTheme` detecta e apli
 | `TFluiStepper` | `Color`, `ActiveColor`, `CompletedColor`, `PendingColor`, `ErrorColor`, `ConnectorColor`, `TitleColor`, `DescriptionColor`, `Font` |
 | `TFluiInputOTP` | `Color`, `BackgroundColor`, `BorderColor`, `FocusedColor`, `FocusRingColor`, `ErrorColor`, `SuccessColor`, `WarningColor`, `TextColor`, `Font` |
 | `TFluiToast` | `DefaultBackgroundColor`, `DefaultBorderColor`, `DefaultTitleColor`, `DefaultMessageColor` |
+| `TFluiLabel` | `ThemeIsDark`, `ThemeTextPrimary`, `ThemeTextSecondary`, `ThemeTextMuted`, `ThemePrimary`, `ThemePrimaryHover`, `ThemeSurface`, `ThemeSurfaceMuted`, `ThemeBorder`, `ThemeSuccess`, `ThemeWarning`, `ThemeDanger`, `ThemeFocusRing`, `Font` (respeitando `AutoTheme`) |
 
 ---
 

@@ -42,6 +42,12 @@ type
       AValue: Integer): Boolean;
     class function TrySetBoolProp(AObj: TObject; const APropName: string;
       AValue: Boolean): Boolean;
+    class function TrySetRttiColor(ARttiType: TRttiType; AObj: TObject;
+      const APropName: string; AColor: TColor): Boolean;
+    class function TrySetRttiBool(ARttiType: TRttiType; AObj: TObject;
+      const APropName: string; AValue: Boolean): Boolean;
+    class function TryGetBoolProp(AObj: TObject; const APropName: string;
+      ADefault: Boolean): Boolean;
     class function TrySetSubFontColor(AObj: TObject; const AFontPropName: string;
       AColor: TColor): Boolean;
     class function TrySetSubFontName(AObj: TObject; const AFontPropName: string;
@@ -170,6 +176,56 @@ begin
      SameText(string(LPropInfo^.PropType^.Name), 'Boolean') then
   begin
     SetOrdProp(AObj, LPropInfo, Ord(AValue));
+    Result := True;
+  end;
+end;
+
+class function TFluiThemeApplier.TryGetBoolProp(AObj: TObject;
+  const APropName: string; ADefault: Boolean): Boolean;
+var
+  LPropInfo: PPropInfo;
+begin
+  Result := ADefault;
+  if AObj = nil then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, APropName);
+  if (LPropInfo <> nil) and (LPropInfo^.GetProc <> nil) and
+     (LPropInfo^.PropType^.Kind = tkEnumeration) and
+     SameText(string(LPropInfo^.PropType^.Name), 'Boolean') then
+    Result := GetOrdProp(AObj, LPropInfo) <> 0;
+end;
+
+class function TFluiThemeApplier.TrySetRttiColor(ARttiType: TRttiType;
+  AObj: TObject; const APropName: string; AColor: TColor): Boolean;
+var
+  LProp: TRttiProperty;
+begin
+  Result := False;
+  if (ARttiType = nil) or (AObj = nil) then
+    Exit;
+
+  LProp := ARttiType.GetProperty(APropName);
+  if (LProp <> nil) and LProp.IsWritable then
+  begin
+    LProp.SetValue(AObj, TValue.From<TColor>(AColor));
+    Result := True;
+  end;
+end;
+
+class function TFluiThemeApplier.TrySetRttiBool(ARttiType: TRttiType;
+  AObj: TObject; const APropName: string; AValue: Boolean): Boolean;
+var
+  LProp: TRttiProperty;
+begin
+  Result := False;
+  if (ARttiType = nil) or (AObj = nil) then
+    Exit;
+
+  LProp := ARttiType.GetProperty(APropName);
+  if (LProp <> nil) and LProp.IsWritable then
+  begin
+    LProp.SetValue(AObj, TValue.From<Boolean>(AValue));
     Result := True;
   end;
 end;
@@ -559,6 +615,51 @@ begin
     TrySetColorProp(AComp, 'DefaultBorderColor', APalette.Border);
     TrySetColorProp(AComp, 'DefaultTitleColor', APalette.TextPrimary);
     TrySetColorProp(AComp, 'DefaultMessageColor', APalette.TextSecondary);
+  end
+  else if SameText(LCls, 'TFluiLabel') then
+  begin
+    if TryGetBoolProp(AComp, 'AutoTheme', True) then
+    begin
+      LRttiCtx := TRttiContext.Create;
+      try
+        LRttiType := LRttiCtx.GetType(AComp.ClassType);
+        if LRttiType <> nil then
+        begin
+          TrySetRttiBool(LRttiType, AComp, 'ThemeIsDark', AOptions.IsDark);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeTextPrimary', APalette.TextPrimary);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeTextSecondary', APalette.TextSecondary);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeTextMuted', APalette.TextMuted);
+          TrySetRttiColor(LRttiType, AComp, 'ThemePrimary', APalette.Primary);
+          TrySetRttiColor(LRttiType, AComp, 'ThemePrimaryHover', APalette.PrimaryHover);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeSurface', APalette.Surface);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeSurfaceMuted', APalette.SurfaceMuted);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeBorder', APalette.Border);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeSuccess', APalette.Success);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeWarning', APalette.Warning);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeDanger', APalette.Danger);
+          TrySetRttiColor(LRttiType, AComp, 'ThemeFocusRing', APalette.FocusRing);
+        end;
+      finally
+        LRttiCtx.Free;
+      end;
+      TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+    end;
+  end
+  else if SameText(LCls, 'TFluiMotionCard') then
+  begin
+    TrySetColorProp(AComp, 'CardColor', APalette.Surface);
+    TrySetColorProp(AComp, 'BorderColor', APalette.Border);
+    TrySetColorProp(AComp, 'TitleColor', APalette.TextPrimary);
+    TrySetColorProp(AComp, 'SubtitleColor', APalette.TextSecondary);
+    TrySetColorProp(AComp, 'AccentColor', APalette.Primary);
+    TrySetSubFontColor(AComp, 'Font', APalette.TextPrimary);
+  end
+  else if SameText(LCls, 'TFluiMotionButton') then
+  begin
+    TrySetColorProp(AComp, 'ButtonColor', APalette.Primary);
+    TrySetColorProp(AComp, 'HoverColor', APalette.PrimaryHover);
+    TrySetColorProp(AComp, 'TextColor', APalette.PrimaryText);
+    TrySetSubFontColor(AComp, 'Font', APalette.PrimaryText);
   end
   else
   begin
