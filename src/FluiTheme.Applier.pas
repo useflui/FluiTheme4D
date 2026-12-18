@@ -27,6 +27,11 @@ type
     ThemeWindowTitleBar: Boolean;
     ThemeStandardControls: Boolean;
     IsDark: Boolean;
+    ApplyMotion: Boolean;
+    MotionEnabled: Boolean;
+    ReducedMotion: Boolean;
+    GlobalBorderBeam: Boolean;
+    MotionPreset: TFluiThemeMotionPreset;
   end;
 
   TFluiThemeApplier = class
@@ -35,10 +40,14 @@ type
       AColor: TColor): Boolean;
     class function TrySetIntProp(AObj: TObject; const APropName: string;
       AValue: Integer): Boolean;
+    class function TrySetBoolProp(AObj: TObject; const APropName: string;
+      AValue: Boolean): Boolean;
     class function TrySetSubFontColor(AObj: TObject; const AFontPropName: string;
       AColor: TColor): Boolean;
     class function TrySetSubFontName(AObj: TObject; const AFontPropName: string;
       const AFontName: string): Boolean;
+    class procedure ApplyMotionRTTI(AComp: TComponent;
+      APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions);
     class function ApplyFluiComponentRTTI(AComp: TComponent;
       APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions): Boolean;
     class procedure ApplyStandardControlTheme(AComp: TComponent;
@@ -144,6 +153,66 @@ begin
     SetOrdProp(AObj, LPropInfo, AValue);
     Result := True;
   end;
+end;
+
+class function TFluiThemeApplier.TrySetBoolProp(AObj: TObject;
+  const APropName: string; AValue: Boolean): Boolean;
+var
+  LPropInfo: PPropInfo;
+begin
+  Result := False;
+  if AObj = nil then
+    Exit;
+
+  LPropInfo := GetPropInfo(AObj, APropName);
+  if (LPropInfo <> nil) and (LPropInfo^.SetProc <> nil) and
+     (LPropInfo^.PropType^.Kind = tkEnumeration) and
+     SameText(string(LPropInfo^.PropType^.Name), 'Boolean') then
+  begin
+    SetOrdProp(AObj, LPropInfo, Ord(AValue));
+    Result := True;
+  end;
+end;
+
+class procedure TFluiThemeApplier.ApplyMotionRTTI(AComp: TComponent;
+  APalette: TFluiThemePalette; const AOptions: TFluiThemeApplyOptions);
+var
+  LPropInfo: PPropInfo;
+  LMotionObj: TObject;
+  LEffectiveEnabled: Boolean;
+  LBeamOn: Boolean;
+  LDurationMs: Integer;
+begin
+  if (not AOptions.ApplyMotion) or (AComp = nil) or (APalette = nil) then
+    Exit;
+
+  LPropInfo := GetPropInfo(AComp, 'Motion');
+  if (LPropInfo = nil) or (LPropInfo^.PropType^.Kind <> tkClass) then
+    Exit;
+
+  LMotionObj := GetObjectProp(AComp, LPropInfo);
+  if LMotionObj = nil then
+    Exit;
+
+  LEffectiveEnabled := AOptions.MotionEnabled and (not AOptions.ReducedMotion) and
+    (AOptions.MotionPreset <> ftmpNone);
+  LBeamOn := AOptions.GlobalBorderBeam and LEffectiveEnabled;
+
+  TrySetBoolProp(LMotionObj, 'Enabled', LEffectiveEnabled);
+  TrySetBoolProp(LMotionObj, 'BorderBeamEnabled', LBeamOn);
+  TrySetBoolProp(LMotionObj, 'BorderBeamOnFocus', LBeamOn);
+  TrySetBoolProp(LMotionObj, 'BorderBeamOnActiveTab', LBeamOn);
+  TrySetColorProp(LMotionObj, 'BorderBeamColorStart', APalette.Primary);
+  TrySetColorProp(LMotionObj, 'BorderBeamColorEnd', APalette.FocusRing);
+
+  case AOptions.MotionPreset of
+    ftmpSubtle: LDurationMs := 260;
+    ftmpFluent: LDurationMs := 220;
+    ftmpBouncy: LDurationMs := 180;
+  else
+    LDurationMs := 220;
+  end;
+  TrySetIntProp(LMotionObj, 'TransitionDurationMs', LDurationMs);
 end;
 
 class function TFluiThemeApplier.TrySetSubFontColor(AObj: TObject;
@@ -527,6 +596,9 @@ begin
     TrySetSubFontName(AComp, 'HelperTextFont', AOptions.FontName);
     TrySetSubFontName(AComp, 'ValueFont', AOptions.FontName);
   end;
+
+  if AOptions.ApplyMotion then
+    ApplyMotionRTTI(AComp, APalette, AOptions);
 end;
 
 class procedure TFluiThemeApplier.ApplyStandardControlTheme(AComp: TComponent;
@@ -583,6 +655,8 @@ var
   LWinCtrl: TWinControl;
   LForm: TCustomForm;
   LHandledByFlui: Boolean;
+  LMotionEnabled: Boolean;
+  LMotionLParam: NativeInt;
 begin
   if (AComp = nil) or (AVisited.IndexOf(AComp) >= 0) then
     Exit;
@@ -592,6 +666,8 @@ begin
   if Supports(AComp, IFluiThemeAware, LAware) then
   begin
     LAware.ApplyFluiTheme(AThemeObj);
+    if AOptions.ApplyMotion then
+      ApplyMotionRTTI(AComp, APalette, AOptions);
   end
   else
   begin
@@ -632,13 +708,28 @@ begin
   for I := 0 to AComp.ComponentCount - 1 do
     ApplyComponentInternal(AThemeObj, APalette, AComp.Components[I], AOptions, AVisited);
 
-  // Passo D: Broadcast WM_FLUI_THEME_CHANGED + repintura
+  // Passo D: Broadcast WM_FLUI_THEME_CHANGED + WM_FLUI_MOTION_CONFIG + repintura
   if AComp is TWinControl then
   begin
     LWinCtrl := TWinControl(AComp);
     if LWinCtrl.HandleAllocated then
+    begin
       SendMessage(LWinCtrl.Handle, WM_FLUI_THEME_CHANGED,
         WPARAM(Ord(AOptions.IsDark)), LPARAM(AThemeObj));
+
+      if AOptions.ApplyMotion then
+      begin
+        LMotionEnabled := AOptions.MotionEnabled and (not AOptions.ReducedMotion) and
+          (AOptions.MotionPreset <> ftmpNone);
+        LMotionLParam := (Ord(AOptions.MotionPreset) and $FF) or $400;
+        if AOptions.GlobalBorderBeam and LMotionEnabled then
+          LMotionLParam := LMotionLParam or $100;
+        if AOptions.ReducedMotion then
+          LMotionLParam := LMotionLParam or $200;
+        SendMessage(LWinCtrl.Handle, WM_FLUI_MOTION_CONFIG,
+          WPARAM(Ord(LMotionEnabled)), LPARAM(LMotionLParam));
+      end;
+    end;
     LWinCtrl.Invalidate;
   end
   else if AComp is TControl then

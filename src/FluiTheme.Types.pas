@@ -12,6 +12,7 @@ uses
 
 const
   WM_FLUI_THEME_CHANGED = WM_USER + 750;
+  WM_FLUI_MOTION_CONFIG = WM_USER + 751;
 
   // Neutros Zinc (formato Delphi BGR $00BBGGRR)
   FLUI_WHITE     = $00FFFFFF; // #FFFFFF
@@ -92,6 +93,13 @@ type
     ftrRounded,
     ftrPill,
     ftrCustom
+  );
+
+  TFluiThemeMotionPreset = (
+    ftmpSubtle,
+    ftmpFluent,
+    ftmpBouncy,
+    ftmpNone
   );
 
   TFluiThemeChangingEvent = procedure(Sender: TObject; NewMode: TFluiThemeMode;
@@ -204,6 +212,8 @@ function FluiPresetToString(APreset: TFluiThemePreset): string;
 function FluiStringToPreset(const S: string; ADefault: TFluiThemePreset): TFluiThemePreset;
 function FluiRoundingToString(ARounding: TFluiThemeRounding): string;
 function FluiStringToRounding(const S: string; ADefault: TFluiThemeRounding): TFluiThemeRounding;
+function FluiMotionPresetToString(APreset: TFluiThemeMotionPreset): string;
+function FluiStringToMotionPreset(const S: string; ADefault: TFluiThemeMotionPreset): TFluiThemeMotionPreset;
 
 implementation
 
@@ -368,6 +378,30 @@ begin
   else if LLow = 'rounded' then Result := ftrRounded
   else if LLow = 'pill' then Result := ftrPill
   else if LLow = 'custom' then Result := ftrCustom
+  else Result := ADefault;
+end;
+
+function FluiMotionPresetToString(APreset: TFluiThemeMotionPreset): string;
+begin
+  case APreset of
+    ftmpSubtle: Result := 'subtle';
+    ftmpFluent: Result := 'fluent';
+    ftmpBouncy: Result := 'bouncy';
+    ftmpNone:   Result := 'none';
+  else
+    Result := 'fluent';
+  end;
+end;
+
+function FluiStringToMotionPreset(const S: string; ADefault: TFluiThemeMotionPreset): TFluiThemeMotionPreset;
+var
+  LLow: string;
+begin
+  LLow := LowerCase(Trim(S));
+  if LLow = 'subtle' then Result := ftmpSubtle
+  else if LLow = 'fluent' then Result := ftmpFluent
+  else if LLow = 'bouncy' then Result := ftmpBouncy
+  else if LLow = 'none' then Result := ftmpNone
   else Result := ADefault;
 end;
 

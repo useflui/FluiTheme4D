@@ -30,6 +30,11 @@ type
     FThemeForm: Boolean;
     FThemeWindowTitleBar: Boolean;
     FThemeStandardControls: Boolean;
+    FApplyMotion: Boolean;
+    FMotionEnabled: Boolean;
+    FReducedMotion: Boolean;
+    FGlobalBorderBeam: Boolean;
+    FMotionPreset: TFluiThemeMotionPreset;
     FInternalUpdating: Boolean;
 
     FOnThemeChanging: TFluiThemeChangingEvent;
@@ -53,6 +58,11 @@ type
     procedure SetThemeForm(const Value: Boolean);
     procedure SetThemeWindowTitleBar(const Value: Boolean);
     procedure SetThemeStandardControls(const Value: Boolean);
+    procedure SetApplyMotion(const Value: Boolean);
+    procedure SetMotionEnabled(const Value: Boolean);
+    procedure SetReducedMotion(const Value: Boolean);
+    procedure SetGlobalBorderBeam(const Value: Boolean);
+    procedure SetMotionPreset(const Value: TFluiThemeMotionPreset);
   protected
     procedure Loaded; override;
     function DoThemeChanging(ANewMode: TFluiThemeMode): Boolean; virtual;
@@ -88,6 +98,12 @@ type
     property ThemeWindowTitleBar: Boolean read FThemeWindowTitleBar write SetThemeWindowTitleBar default True;
     property ThemeStandardControls: Boolean read FThemeStandardControls write SetThemeStandardControls default False;
 
+    property ApplyMotion: Boolean read FApplyMotion write SetApplyMotion default False;
+    property MotionEnabled: Boolean read FMotionEnabled write SetMotionEnabled default True;
+    property ReducedMotion: Boolean read FReducedMotion write SetReducedMotion default False;
+    property GlobalBorderBeam: Boolean read FGlobalBorderBeam write SetGlobalBorderBeam default False;
+    property MotionPreset: TFluiThemeMotionPreset read FMotionPreset write SetMotionPreset default ftmpFluent;
+
     property OnThemeChanging: TFluiThemeChangingEvent read FOnThemeChanging write FOnThemeChanging;
     property OnThemeChange: TNotifyEvent read FOnThemeChange write FOnThemeChange;
   end;
@@ -118,6 +134,11 @@ begin
   FThemeForm := True;
   FThemeWindowTitleBar := True;
   FThemeStandardControls := False;
+  FApplyMotion := False;
+  FMotionEnabled := True;
+  FReducedMotion := False;
+  FGlobalBorderBeam := False;
+  FMotionPreset := ftmpFluent;
   FInternalUpdating := False;
 end;
 
@@ -161,6 +182,11 @@ begin
   Result.ThemeWindowTitleBar := FThemeWindowTitleBar and (not (csDesigning in ComponentState));
   Result.ThemeStandardControls := FThemeStandardControls;
   Result.IsDark := IsDark;
+  Result.ApplyMotion := FApplyMotion;
+  Result.MotionEnabled := FMotionEnabled;
+  Result.ReducedMotion := FReducedMotion;
+  Result.GlobalBorderBeam := FGlobalBorderBeam;
+  Result.MotionPreset := FMotionPreset;
 end;
 
 function TFluiTheme.DoThemeChanging(ANewMode: TFluiThemeMode): Boolean;
@@ -347,6 +373,51 @@ begin
   if FThemeStandardControls <> Value then
   begin
     FThemeStandardControls := Value;
+    MaybeAutoApply;
+  end;
+end;
+
+procedure TFluiTheme.SetApplyMotion(const Value: Boolean);
+begin
+  if FApplyMotion <> Value then
+  begin
+    FApplyMotion := Value;
+    MaybeAutoApply;
+  end;
+end;
+
+procedure TFluiTheme.SetMotionEnabled(const Value: Boolean);
+begin
+  if FMotionEnabled <> Value then
+  begin
+    FMotionEnabled := Value;
+    MaybeAutoApply;
+  end;
+end;
+
+procedure TFluiTheme.SetReducedMotion(const Value: Boolean);
+begin
+  if FReducedMotion <> Value then
+  begin
+    FReducedMotion := Value;
+    MaybeAutoApply;
+  end;
+end;
+
+procedure TFluiTheme.SetGlobalBorderBeam(const Value: Boolean);
+begin
+  if FGlobalBorderBeam <> Value then
+  begin
+    FGlobalBorderBeam := Value;
+    MaybeAutoApply;
+  end;
+end;
+
+procedure TFluiTheme.SetMotionPreset(const Value: TFluiThemeMotionPreset);
+begin
+  if FMotionPreset <> Value then
+  begin
+    FMotionPreset := Value;
     MaybeAutoApply;
   end;
 end;
